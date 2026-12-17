@@ -18,6 +18,7 @@
 
 #include <emscripten.h>
 #include <emscripten/bind.h>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -517,7 +518,7 @@ namespace ffish {
 class Game {
 private:
   std::unordered_map<std::string, std::string> header;
-  std::unique_ptr<Board> board;
+  std::shared_ptr<Board> board;
   std::string variant = "chess";
   std::string fen = ""; // start pos
   bool is960 = false;
@@ -562,6 +563,20 @@ bool skip_comment(const std::string& pgn, size_t& curIdx, size_t& lineEnd) {
 }
 
 Game read_game_pgn(std::string pgn) {
+  std::string normalizedPgn;
+  normalizedPgn.reserve(pgn.size());
+  for (size_t i = 0; i < pgn.size(); ++i)
+  {
+      if (pgn[i] == '\r')
+      {
+          normalizedPgn.push_back('\n');
+          if (i + 1 < pgn.size() && pgn[i + 1] == '\n')
+              ++i;
+      }
+      else
+          normalizedPgn.push_back(pgn[i]);
+  }
+  pgn.swap(normalizedPgn);
   Game game;
   size_t lineStart = 0;
   bool headersParsed = false;
@@ -596,19 +611,26 @@ Game read_game_pgn(std::string pgn) {
           }
           std::transform(game.variant.begin(), game.variant.end(), game.variant.begin(),
           [](unsigned char c){ return std::tolower(c); });
+          if (game.variant == "trap door")
+            game.variant = "trapdoor";
         }
 
         it = game.header.find("FEN");
         if (it != game.header.end())
           game.fen = it->second;
 
-        game.board = std::make_unique<Board>(game.variant, game.fen, game.is960);
+        game.board = std::make_shared<Board>(game.variant, game.fen, game.is960);
         game.parsedGame = true;
       }
 
       // game line
       size_t curIdx = lineStart;
       while (curIdx <= lineEnd) {
+        if (pgn[curIdx] == '\r' || pgn[curIdx] == '\n') {
+          ++curIdx;
+          continue;
+        }
+
         if (pgn[curIdx] == '*')
           return game;
 
@@ -682,7 +704,6 @@ Game read_game_pgn(std::string pgn) {
   }
   return game;
 }
-
 
 // binding code
 EMSCRIPTEN_BINDINGS(ffish_js) {

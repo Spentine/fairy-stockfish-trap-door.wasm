@@ -52,10 +52,14 @@ namespace Stockfish::Eval::NNUE::Features {
     static constexpr const char* Name = "HalfKAv2(Friend)";
 
     // Hash value embedded in the evaluation file
-    static constexpr std::uint32_t HashValue = 0x5f234cb8u;
+    static constexpr std::uint32_t HashValue = 0x24d02425u;
+
+    static constexpr IndexType TrapDoorPhaseDimensions = TRAP_DOOR_PHASE_FEATURES;
 
     // Number of feature dimensions
-    static constexpr IndexType Dimensions = static_cast<IndexType>(SQUARE_NB) * static_cast<IndexType>(SQUARE_NB) * 19;
+    static constexpr IndexType Dimensions =
+      static_cast<IndexType>(SQUARE_NB) * static_cast<IndexType>(SQUARE_NB) * 19
+      + TrapDoorPhaseDimensions;
 
     static IndexType get_dimensions() {
       return currentNnueVariant->nnueDimensions;

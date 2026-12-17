@@ -55,6 +55,7 @@ struct StateInfo {
   Bitboard epSquares;
   Square castlingKingSquare[COLOR_NB];
   Bitboard wallSquares;
+  bool boardShrunk;  // the outer ring has been walled off
   Bitboard gatesBB[COLOR_NB];
 
   // Not copied when making a move (will be recomputed anyhow)
@@ -80,6 +81,11 @@ struct StateInfo {
   bool       shak;
   bool       bikjang;
   Bitboard   chased;
+  bool       shrunkThisMove;  // the board shrank as a result of the last move
+  Bitboard   shrinkRemovedBB;
+  Bitboard   shrinkPromotedBB;
+  Piece      shrinkRemovedPiece[SQUARE_NB];
+  Piece      shrinkRemovedUnpromotedPiece[SQUARE_NB];
   bool       pass;
   Move       move;
   int        repetition;
@@ -449,7 +455,14 @@ inline const std::string& Position::piece_to_char_synonyms() const {
 
 inline Bitboard Position::promotion_zone(Color c) const {
   assert(var != nullptr);
-  return var->promotionRegion[c];
+  Bitboard zone = var->promotionRegion[c];
+  if (st->boardShrunk)
+  {
+      Bitboard edge = zone & var->shrinkRing;
+      zone = (zone & ~var->shrinkRing) | (c == WHITE ? shift<SOUTH>(edge) : shift<NORTH>(edge));
+      zone &= var->boardBB & ~var->shrinkRing;
+  }
+  return zone;
 }
 
 inline Square Position::promotion_square(Color c, Square s) const {

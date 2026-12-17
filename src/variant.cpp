@@ -1985,6 +1985,11 @@ Variant* Variant::conclude() {
         ranks |= rank_bb(r);
     boardBB &= ranks;
 
+    shrinkRing = 0;
+    if (shrinkPly > 0)
+        shrinkRing = boardBB
+                   & (file_bb(FILE_A) | file_bb(maxFile) | rank_bb(RANK_1) | rank_bb(maxRank));
+
     // Determine optimizations
     bool restrictedMobility = false;
     for (PieceSet ps = pieceTypes; !restrictedMobility && ps;)
@@ -2084,6 +2089,8 @@ Variant* Variant::conclude() {
     else
         kingSquareIndex[SQ_A1] = nnueKingSquare++ * nnuePieceIndices;
     nnueDimensions = nnueKingSquare * nnuePieceIndices;
+    if (shrinkPly && shrinkRing)
+        nnueDimensions += TRAP_DOOR_PHASE_FEATURES;
 
     // Determine maximum piece count
     std::istringstream ss(startFen);

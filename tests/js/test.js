@@ -13,18 +13,44 @@ before(() => {
 });
 
 describe('ffish.loadVariantConfig(config)', function () {
-  it("it loads a custom variant configuration from a string", () => {
-    fs = require('fs');
+  it("it loads a custom variant configuration from a string", async () => {
+    const fs = require('fs');
     let configFilePath = srcDir + 'variants.ini';
-     fs.readFile(configFilePath, 'utf8', function (err,data) {
-       if (err) {
-         return console.log(err);
-       }
-       ffish.loadVariantConfig(data)
-       let board = new ffish.Board("tictactoe");
-       chai.expect(board.fen()).to.equal("3/3/3[PPPPPpppp] w - - 0 1");
-       board.delete();
-     });
+    const config = await fs.promises.readFile(configFilePath, 'utf8');
+    ffish.loadVariantConfig(config);
+    let board = new ffish.Board("tictactoe");
+    chai.expect(board.fen()).to.equal("3/3/3[PPPPPpppp] w - - 0 1");
+    board.delete();
+  });
+});
+
+describe('Trap Door chess', function () {
+  it("shrinks the board after 24 plies and reads the PGN variant name", () => {
+    const board = new ffish.Board("trapdoor");
+    const moves = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 h2h3 c8e6 " +
+      "c1e3 c5e3 f2e3 e6c4 d3c4 d8d7 d1e2 e8e7 b1d2 h7h6 e1f2 b7b6";
+    for (const move of moves.split(" "))
+      chai.expect(board.push(move), move).to.equal(true);
+
+    const shrunkFen = board.fen();
+    const ranks = shrunkFen.split(" ")[0].split("/");
+    chai.expect(board.gamePly()).to.equal(24);
+    chai.expect(ranks[0]).to.equal("********");
+    chai.expect(ranks[7]).to.equal("********");
+    for (let rank = 1; rank < 7; ++rank) {
+      chai.expect(ranks[rank][0]).to.equal("*");
+      chai.expect(ranks[rank][ranks[rank].length - 1]).to.equal("*");
+    }
+
+    board.pop();
+    chai.expect(board.gamePly()).to.equal(23);
+    chai.expect(board.fen().split(" ")[0]).not.to.equal(shrunkFen.split(" ")[0]);
+    board.delete();
+
+    const game = ffish.readGamePGN("[Variant \"Trap Door\"]\n1. e4 e5 *");
+    chai.expect(game.headers("Variant")).to.equal("Trap Door");
+    chai.expect(game.mainlineMoves()).to.equal("e2e4 e7e5");
+    game.delete();
   });
 });
 

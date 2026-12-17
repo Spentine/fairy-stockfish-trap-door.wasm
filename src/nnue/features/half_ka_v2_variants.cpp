@@ -24,6 +24,23 @@
 
 namespace Stockfish::Eval::NNUE::Features {
 
+namespace {
+
+bool has_trapdoor_phase(const Position& pos) {
+  return pos.variant()->shrinkPly > 0 && pos.variant()->shrinkRing;
+}
+
+IndexType trapdoor_phase_index(const Position& pos) {
+  const IndexType phaseOffset = pos.variant()->nnueDimensions
+                              - HalfKAv2Variants::TrapDoorPhaseDimensions;
+  const IndexType phase = pos.state()->boardShrunk
+                        ? HalfKAv2Variants::TrapDoorPhaseDimensions - 1
+                        : std::clamp(pos.game_ply(), 0, int(HalfKAv2Variants::TrapDoorPhaseDimensions - 2));
+  return phaseOffset + phase;
+}
+
+}  // namespace
+
   // Map square to numbering on variant board
   inline Square to_variant_square(Square s, const Position& pos) {
     return Square(s - rank_of(s) * (FILE_MAX - pos.max_file()));
@@ -60,6 +77,9 @@ namespace Stockfish::Eval::NNUE::Features {
       active.push_back(make_index(perspective, s, pos.piece_on(s), oriented_ksq, pos));
     }
 
+    if (has_trapdoor_phase(pos))
+      active.push_back(trapdoor_phase_index(pos));
+
     // Indices for pieces in hand
     if (pos.nnue_use_pockets())
       for (Color c : {WHITE, BLACK})
@@ -95,6 +115,23 @@ namespace Stockfish::Eval::NNUE::Features {
       else if (dp.handPiece[i] != NO_PIECE)
         added.push_back(make_index(perspective, dp.handCount[i] - 1, dp.handPiece[i], oriented_ksq, pos));
     }
+
+    if (has_trapdoor_phase(pos))
+    {
+      const IndexType phaseOffset = pos.variant()->nnueDimensions
+                                  - TrapDoorPhaseDimensions;
+      if (st->shrunkThisMove)
+      {
+        removed.push_back(phaseOffset + TrapDoorPhaseDimensions - 2);
+        added.push_back(phaseOffset + TrapDoorPhaseDimensions - 1);
+      }
+      else if (!st->boardShrunk && pos.game_ply() > 0
+               && pos.game_ply() < pos.variant()->shrinkPly)
+      {
+        removed.push_back(phaseOffset + pos.game_ply() - 1);
+        added.push_back(phaseOffset + pos.game_ply());
+      }
+    }
   }
 
   int HalfKAv2Variants::update_cost(StateInfo* st) {
@@ -106,7 +143,8 @@ namespace Stockfish::Eval::NNUE::Features {
   }
 
   bool HalfKAv2Variants::requires_refresh(StateInfo* st, Color perspective, const Position& pos) {
-    return st->dirtyPiece.piece[0] == make_piece(perspective, pos.nnue_king()) || pos.flip_enclosed_pieces();
+    return st->dirtyPiece.piece[0] == make_piece(perspective, pos.nnue_king()) || pos.flip_enclosed_pieces()
+        || st->shrunkThisMove;
   }
 
 }  // namespace Stockfish::Eval::NNUE::Features
